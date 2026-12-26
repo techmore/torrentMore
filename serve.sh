@@ -6,5 +6,5 @@ if [ ! -x venv/bin/python ]; then
   echo "no venv — run ./setup.sh first" >&2
   exit 1
 fi
-PORT="${PORT:-3000}"
+export PORT="${PORT:-3000}"
 exec ./venv/bin/python app.py
