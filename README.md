@@ -19,7 +19,8 @@ A modern, self-hosted torrent search and streaming platform using The Pirate Bay
 ```bash
 brew install aria2     # optional: enables torrent download of the DB dump
 ./setup.sh              # provisions venv + tpb.sqlite + FTS5 index (self-contained)
-./serve.sh              # runs on http://localhost:3000
+./serve.sh              # runs on http://localhost:3000, this computer only
+HOST=0.0.0.0 ./serve.sh # open to your network (there is no login)
 ```
 
 `setup.sh` is self-contained and safe to re-run:

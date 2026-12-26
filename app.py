@@ -5,8 +5,18 @@ from flask import Flask, request, jsonify, send_file, send_from_directory, make_
 from flask_cors import CORS
 import json
 
-app = Flask(__name__, static_folder='.', static_url_path='')
-CORS(app)
+# Pages are served by the routes at the bottom of this file. Flask's own static
+# route stays off, because it would publish the whole folder (code, databases).
+app = Flask(__name__, static_folder=None)
+# Only pages opened from this computer may call the API from another port.
+CORS(app, origins=[r'http://localhost(:\d+)?$', r'http://127\.0\.0\.1(:\d+)?$'])
+
+PUBLIC_EXTENSIONS = {'.html', '.css', '.js', '.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.ico', '.woff2'}
+
+def safe_filename(name):
+  # Keep the last path part only, so an upload cannot leave its own folder.
+  name = os.path.basename(str(name or '').replace('\\', '/')).replace('\0', '').strip()
+  return None if name in ('', '.', '..') else name
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("torrentmore")
@@ -433,6 +443,10 @@ def api_upload_audiobook():
     return jsonify({'error':'Invalid metadata'}),400
   title = data.get('title','').strip() or 'Untitled'
   tracks_md = data.get('tracks',[])
+  for t in tracks_md:
+    t['filename'] = safe_filename(t.get('filename'))
+    if not t['filename']:
+      return jsonify({'error':'Invalid track filename'}),400
   ab_id = str(uuid.uuid4())
   subdir = os.path.join(UPLOADS_DIR, ab_id)
   os.makedirs(subdir, exist_ok=True)
@@ -457,10 +471,6 @@ def api_upload_audiobook():
     if file:
       path = os.path.join(subdir, fname)
       file.save(path)
-      if not cover_path and data.get('cover'):
-        # save cover art blob
-        # skip
-        pass
       c.execute('INSERT INTO tracks(audiobook_id,filename,filepath,track_index,duration) VALUES(?,?,?,?,?)',
                 (ab_id,fname,path,idx,t.get('duration','')))
   conn.commit(); conn.close()
@@ -516,7 +526,12 @@ def metrics_page():
 
 @app.route('/<path:path>')
 def static_files(path):
+  hidden = any(part.startswith('.') for part in path.split('/'))
+  if hidden or os.path.splitext(path)[1].lower() not in PUBLIC_EXTENSIONS:
+    return jsonify({'error':'Not found'}), 404
   return send_from_directory('.', path)
 
 if __name__ == '__main__':
-  app.run(debug=True,host='0.0.0.0', port=3000)
+  # Local only by default. HOST=0.0.0.0 opens it to your network, without a login.
+  app.run(debug=os.environ.get('DEBUG') == '1', host=os.environ.get('HOST', '127.0.0.1'),
+          port=int(os.environ.get('PORT', '3000')))
